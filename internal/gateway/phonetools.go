@@ -266,13 +266,6 @@ func durationText(d time.Duration) string {
 	return strings.Join(parts, " ")
 }
 
-func plural(n int) string {
-	if n == 1 {
-		return ""
-	}
-	return "s"
-}
-
 // AddCalendarEvent implements phone_add_calendar_event.
 func (s *Session) AddCalendarEvent(ctx context.Context, req CalendarRequest) *Result {
 	req.Title = strings.TrimSpace(req.Title)
