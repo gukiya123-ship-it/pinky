@@ -1,29 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Korean: the app's default in this fork (English in values-en, Japanese in
+     values-ja). Pinky is the app's name in every language. The debug page's
+     strings stay English: it is for Pinky's tests. -->
 <resources>
     <string name="app_name">Pinky</string>
     <string name="service_label">Pinky</string>
-    <string name="service_description">Lets Pinky read the screen and tap, swipe and type for the tasks you start in Pinky on this phone; once you turn it on for them, it stays on until you turn it off here. It also lets Pinky on your computer read the controls on the screen and type text while an agent works on this phone, and tap and swipe on phones that ignore taps sent over USB debugging. Pinky turns this service on over USB debugging only while an agent works here, and off again a few seconds after the task ends or you take over; it also turns itself off a minute after Pinky disconnects. Banking and other apps can see an accessibility service that is on. Turning it off here lasts until the next task; to keep Pinky from using it at all, uninstall this app: Pinky works without it, only more slowly. On phones that don\'t let Pinky turn it on over USB debugging, you turn it on here yourself, and it stays on until you turn it off here.</string>
+    <string name="service_description">이 폰의 Pinky에서 시작한 작업을 위해 Pinky가 화면을 읽고 탭하고 밀고 글자를 넣을 수 있게 해요. 한 번 켜 두면 여기서 끌 때까지 켜져 있어요. 에이전트가 이 폰에서 작업하는 동안에는 컴퓨터의 Pinky가 화면의 컨트롤을 읽고 글자를 넣을 수 있게 하고, USB 디버깅으로 보낸 탭을 받지 않는 폰에서는 탭과 밀기도 해요. Pinky는 에이전트가 여기서 작업하는 동안에만 USB 디버깅으로 이 서비스를 켜고, 작업이 끝나거나 당신이 직접 조작하면 몇 초 뒤에 다시 꺼요. Pinky와의 연결이 끊기고 1분이 지나면 스스로 꺼져요. 은행 같은 앱은 켜져 있는 접근성 서비스를 알아볼 수 있어요. 여기서 꺼도 다음 작업까지이고, Pinky가 아예 못 쓰게 하려면 이 앱을 지우세요. 없어도 Pinky는 동작해요, 다만 느려요. USB 디버깅으로 Pinky가 켤 수 없는 폰에서는 여기서 직접 켜고, 여기서 끌 때까지 켜져 있어요.</string>
 
     <string name="title">Pinky</string>
-    <string name="intro">Pinky turns this service on through adb only while an agent works on this phone, and off again afterwards. Nothing here needs to be set up by hand.</string>
-    <string name="status_heading">Status</string>
-    <string name="status_service_on">Accessibility service: on</string>
-    <string name="status_service_off">Accessibility service: off</string>
-    <string name="status_socket_answering">Socket @%1$s: answering, protocol %2$d, other connections: %3$d</string>
-    <string name="status_socket_closed">Socket @%1$s: not answering</string>
-    <string name="status_version">Version %1$s (%2$d) on display %3$d</string>
+    <string name="intro">Pinky는 에이전트가 이 폰에서 작업하는 동안에만 adb로 이 서비스를 켜고, 끝나면 다시 꺼요. 여기서 손으로 설정할 것은 없어요.</string>
+    <string name="status_heading">상태</string>
+    <string name="status_service_on">접근성 서비스: 켜짐</string>
+    <string name="status_service_off">접근성 서비스: 꺼짐</string>
+    <string name="status_socket_answering">소켓 @%1$s: 응답 중, 프로토콜 %2$d, 다른 연결 %3$d개</string>
+    <string name="status_socket_closed">소켓 @%1$s: 응답 없음</string>
+    <string name="status_version">버전 %1$s (%2$d), 디스플레이 %3$d</string>
 
-    <string name="test_heading">Test controls</string>
-    <string name="test_intro">Pinky\'s device tests write into these fields with set_text and read them back.</string>
-    <string name="input_hint">Text input for set_text tests</string>
-    <string name="password_hint">Password field (never reported)</string>
-    <string name="echo_empty">The text input is empty.</string>
-    <string name="echo_format">Text input length %1$d: %2$s</string>
-    <string name="show_toast">Show test toast</string>
-    <string name="post_notification">Post test notification</string>
-    <string name="toast_default">Pinky test toast</string>
-    <string name="notification_title">Pinky test notification</string>
-    <string name="notification_default">Posted by the debug page of Pinky.</string>
-    <string name="notification_channel">Test notifications</string>
-    <string name="notification_denied">Notifications are not allowed for this app.</string>
+    <string name="test_heading">테스트 컨트롤</string>
+    <string name="test_intro">Pinky의 기기 테스트가 set_text로 이 칸에 쓰고 다시 읽어요.</string>
+    <string name="input_hint">set_text 테스트용 글자 입력</string>
+    <string name="password_hint">비밀번호 칸 (절대 보고하지 않음)</string>
+    <string name="echo_empty">글자 입력이 비어 있어요.</string>
+    <string name="echo_format">글자 입력 길이 %1$d: %2$s</string>
+    <string name="show_toast">테스트 토스트 보기</string>
+    <string name="post_notification">테스트 알림 띄우기</string>
+    <string name="toast_default">Pinky 테스트 토스트</string>
+    <string name="notification_title">Pinky 테스트 알림</string>
+    <string name="notification_default">Pinky의 디버그 페이지가 띄웠어요.</string>
+    <string name="notification_channel">테스트 알림</string>
+    <string name="notification_denied">이 앱은 알림이 허용되지 않았어요.</string>
 </resources>
