@@ -355,6 +355,258 @@ type TypeOptions struct {
 	Submit bool // press Enter afterwards
 }
 
+// PhoneTools is the phone's own services, which an agent reaches without a
+// tap on the screen: alarms and timers in the clock app, the calendar, the
+// contacts, recent texts, recent notifications, and the volume and settings
+// panels. Pinky's app on an Android phone implements it (NativeTools in
+// android/companion); a phone without that app, and every iPhone, answers
+// ErrUnsupported, and the agent falls back to tapping the app.
+//
+// A driver only does what it is told: the gateway holds the lease, checks
+// the lock and asks the person where their rules say so. What a missing
+// permission stops returns an error wrapping ErrNeedsPermission, with the
+// command that grants it in its text.
+type PhoneTools interface {
+	// SetAlarm sets an alarm in the clock app, or starts a countdown timer.
+	SetAlarm(ctx context.Context, a AlarmRequest) (*AlarmResult, error)
+	// AddCalendarEvent writes one event into a calendar the person owns.
+	AddCalendarEvent(ctx context.Context, e CalendarEvent) (*CalendarEventResult, error)
+	// SearchContacts finds the person's contacts by name, nickname or number.
+	SearchContacts(ctx context.Context, q ContactQuery) ([]Contact, error)
+	// ReadMessages reads recent texts, with one-time codes masked.
+	ReadMessages(ctx context.Context, q MessageQuery) ([]TextMessage, error)
+	// ReadNotifications reads the notifications the phone showed recently.
+	ReadNotifications(ctx context.Context, q NotificationQuery) ([]PhoneNotification, error)
+	// SystemControl changes the phone's volume, ringer, torch or media, opens
+	// one of its panels, or reads its state.
+	SystemControl(ctx context.Context, s SystemRequest) (*SystemResult, error)
+	// ReadCallLog reads recent calls.
+	ReadCallLog(ctx context.Context, q CallLogQuery) ([]CallEntry, error)
+	// Location reads where the phone last knew it was.
+	Location(ctx context.Context) (*PhoneLocation, error)
+	// ReadCalendar reads the events in a span.
+	ReadCalendar(ctx context.Context, q CalendarQuery) ([]CalendarEntry, error)
+	// SendSMS sends a text from the phone's SIM.
+	SendSMS(ctx context.Context, m OutgoingText) (*SentText, error)
+	// AppUsage reads how long each app was on the screen in a span.
+	AppUsage(ctx context.Context, q UsageQuery) ([]AppUsage, error)
+}
+
+// AlarmRequest is phone_set_alarm: an alarm, or a timer when Kind is
+// "timer".
+type AlarmRequest struct {
+	Kind    string // "alarm" (default) or "timer"
+	Hour    int    // 0-23, the hour the alarm rings
+	Minute  int    // 0-59
+	Days    []int  // repeat days, 1 Monday to 7 Sunday; empty for once
+	Label   string // what the clock app shows for it
+	Seconds int    // the timer's length, when Kind is "timer"
+}
+
+// AlarmResult is the alarm or timer as the phone took it.
+type AlarmResult struct {
+	Kind    string `json:"kind"`
+	Hour    int    `json:"hour"`
+	Minute  int    `json:"minute"`
+	Seconds int    `json:"seconds"`
+	Label   string `json:"label"`
+	Days    []int  `json:"days"`
+	TookMS  int    `json:"took_ms"`
+}
+
+// CalendarEvent is phone_add_calendar_event: one event, in epoch
+// milliseconds. An all-day event runs from the start's midnight (UTC) to the
+// end's.
+type CalendarEvent struct {
+	Title       string
+	StartMS     int64
+	EndMS       int64
+	AllDay      bool
+	Location    string
+	Description string
+	CalendarID  int64 // 0: the person's main calendar Pinky may write to
+	ReminderMin int   // minutes before; -1 for none
+}
+
+// CalendarEventResult is the event as the phone saved it.
+type CalendarEventResult struct {
+	ID         int64  `json:"id"`
+	Title      string `json:"title"`
+	Calendar   string `json:"calendar"`
+	CalendarID int64  `json:"calendar_id"`
+	StartMS    int64  `json:"start_ms"`
+	EndMS      int64  `json:"end_ms"`
+	AllDay     bool   `json:"all_day"`
+	Start      string `json:"start"`
+	End        string `json:"end"`
+	Location   string `json:"location"`
+}
+
+// ContactQuery is phone_search_contacts.
+type ContactQuery struct {
+	Query string
+	Limit int
+}
+
+// Contact is one of the person's contacts.
+type Contact struct {
+	ID      int64    `json:"id"`
+	Name    string   `json:"name"`
+	Numbers []string `json:"numbers"`
+	Emails  []string `json:"emails"`
+}
+
+// MessageQuery is phone_read_sms.
+type MessageQuery struct {
+	Address string // only texts from or to this number, when set
+	SinceMS int64  // only texts this recent; 0 for any
+	Limit   int
+}
+
+// TextMessage is one text.
+type TextMessage struct {
+	Address   string `json:"address"`
+	Incoming  bool   `json:"incoming"`
+	At        int64  `json:"at"`
+	Time      string `json:"time"`
+	Body      string `json:"body"`
+	OTPMasked bool   `json:"otp_masked"`
+}
+
+// NotificationQuery is phone_read_notifications.
+type NotificationQuery struct {
+	Package string // only this app's notifications, when set
+	SinceMS int64
+	Limit   int
+}
+
+// PhoneNotification is one notification the phone showed.
+type PhoneNotification struct {
+	Package   string `json:"package"`
+	App       string `json:"app"`
+	Title     string `json:"title"`
+	Text      string `json:"text"`
+	At        int64  `json:"at"`
+	Time      string `json:"time"`
+	OTPMasked bool   `json:"otp_masked"`
+}
+
+// SystemRequest is phone_system_control: the volume (Action "volume") or a
+// panel (Action "panel").
+type SystemRequest struct {
+	Action string // volume, ringer, panel, torch, media, status, clipboard_read, clipboard_write
+	Stream string // volume: media (default), ring, alarm, notification, call, system
+	Level  *int   // volume: 0-100 of the stream's own scale
+	Change int    // volume: steps up (or down, negative)
+	Mute   bool   // volume: to 0
+	Panel  string // panel: volume, internet, wifi, nfc, quick_settings, notifications, settings
+	Ringer string // ringer: sound, vibrate or silent; empty reads it
+	On     bool   // torch: on
+	Media  string // media: play_pause, next, previous or stop
+	Text   string // clipboard_write: the text to put on the clipboard
+}
+
+// SystemResult is what the phone did, or read.
+type SystemResult struct {
+	Stream    string         `json:"stream"`
+	Level     int            `json:"level"`
+	Index     int            `json:"index"`
+	Max       int            `json:"max"`
+	Was       int            `json:"was"`
+	Panel     string         `json:"panel"`
+	TookMS    int            `json:"took_ms"`
+	Mode      string         `json:"mode"`
+	On        bool           `json:"on"`
+	Media     string         `json:"media"`
+	Playing   bool           `json:"playing"`
+	Text      string         `json:"text"`
+	Empty     bool           `json:"empty"`
+	Length    int            `json:"length"`
+	Written   bool           `json:"written"`
+	Battery   int            `json:"battery"`
+	Charging  bool           `json:"charging"`
+	Network   string         `json:"network"`
+	Online    bool           `json:"online"`
+	FreeMB    int64          `json:"storage_free_mb"`
+	TotalMB   int64          `json:"storage_total_mb"`
+	ScreenOn  bool           `json:"screen_on"`
+	Locked    bool           `json:"locked"`
+	Volumes   map[string]int `json:"volumes"`
+}
+
+// CallLogQuery is phone_read_call_log.
+type CallLogQuery struct {
+	Kind    string // incoming, outgoing, missed; empty for all
+	SinceMS int64
+	Limit   int
+}
+
+// CallEntry is one call in the log.
+type CallEntry struct {
+	Number  string `json:"number"`
+	Name    string `json:"name"`
+	Kind    string `json:"kind"`
+	At      int64  `json:"at"`
+	Time    string `json:"time"`
+	Seconds int    `json:"seconds"`
+}
+
+// PhoneLocation is where the phone last knew it was.
+type PhoneLocation struct {
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
+	AccuracyM float64 `json:"accuracy_m"`
+	Provider  string  `json:"provider"`
+	At        int64   `json:"at"`
+	Time      string  `json:"time"`
+}
+
+// CalendarQuery is phone_read_calendar.
+type CalendarQuery struct {
+	StartMS int64
+	EndMS   int64
+	Limit   int
+}
+
+// CalendarEntry is one event in the phone's calendar.
+type CalendarEntry struct {
+	Title    string `json:"title"`
+	StartMS  int64  `json:"start_ms"`
+	EndMS    int64  `json:"end_ms"`
+	Start    string `json:"start"`
+	End      string `json:"end"`
+	AllDay   bool   `json:"all_day"`
+	Location string `json:"location"`
+	Calendar string `json:"calendar"`
+}
+
+// OutgoingText is phone_send_sms.
+type OutgoingText struct {
+	To   string
+	Body string
+}
+
+// SentText is the text as it went out.
+type SentText struct {
+	To    string `json:"to"`
+	Parts int    `json:"parts"`
+	Sent  bool   `json:"sent"`
+}
+
+// UsageQuery is phone_app_usage.
+type UsageQuery struct {
+	StartMS int64
+	EndMS   int64
+	Limit   int
+}
+
+// AppUsage is how long one app was on the screen.
+type AppUsage struct {
+	Package string `json:"package"`
+	App     string `json:"app"`
+	Minutes int64  `json:"minutes"`
+}
+
 // App is an installed app.
 type App struct {
 	ID     string // package name or bundle id
@@ -1759,7 +2011,11 @@ type Connection struct {
 
 // Errors drivers return. Wrap them with fmt.Errorf("...: %w", err).
 var (
-	ErrUnsupported = errors.New("not supported by this device or backend")
+	// ErrNeedsPermission: the phone's app lacks a permission only the person
+	// can grant (contacts, texts, the calendar, notification access). The
+	// error's text names the command that grants it.
+	ErrNeedsPermission = errors.New("the phone's app needs a permission the person must grant")
+	ErrUnsupported     = errors.New("not supported by this device or backend")
 	ErrOffline     = errors.New("device offline")
 	ErrLocked      = errors.New("device locked")
 	// ErrPINNotEntered: Unlock stopped before entering anything, so no

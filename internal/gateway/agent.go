@@ -243,6 +243,12 @@ type ObserveRequest struct {
 	// Save saves the screenshot under this name in the phone's folder on
 	// Pinky's computer (save.go), with or without Screenshot.
 	Save string
+	// Grid draws a coordinate grid over the screenshot, at a round number
+	// of screen pixels each line, labelled with its own pixel value (grid.go).
+	Grid bool
+	// GridStep is the grid's step in screen pixels; 0 picks one for the
+	// screen's size (GridStepFor).
+	GridStep int
 }
 
 // WaitForRequest is phone_wait_for.
@@ -1679,6 +1685,15 @@ func (s *Session) Observe(ctx context.Context, req ObserveRequest) *Result {
 			img, cov, err := g.screenshot(ctx, l.dev, cur, took)
 			switch {
 			case err == nil:
+				if req.Grid {
+					step := req.GridStep
+					if step <= 0 {
+						step = GridStepFor(max(img.Bounds().Dx(), img.Bounds().Dy()), 12)
+					}
+					img = GridOverlay(img, step)
+					res.Message = strings.TrimSpace(res.Message + " " + fmt.Sprintf(
+						"The grid's lines are screen pixels, every %d: the number on each is its own pixel, so a point read off a line is a point phone_tap takes.", step))
+				}
 				if req.Screenshot {
 					res.Screenshot = img
 				}

@@ -6,6 +6,8 @@ import android.app.ActivityOptions
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Point
 import android.graphics.PointF
@@ -372,6 +374,12 @@ class Actions(private val service: PinkyAccessibilityService) {
      * screenshot: the display as JPEG (default, quality 80) or PNG, in
      * base64. Android 11 and later; Android allows one every 333 ms, so a
      * request that comes sooner waits.
+     *
+     * grid draws a coordinate grid over the picture (FeatureScreenshotGrid):
+     * a number is the step in screen pixels, true picks a round step for the
+     * screen's size (GridLines), 0 or absent draws none. Every line carries
+     * its real pixel value, so an agent reads a point off the picture without
+     * converting between picture and screen pixels.
      */
     fun screenshot(req: JSONObject): String {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
@@ -404,9 +412,24 @@ class Actions(private val service: PinkyAccessibilityService) {
                 val captured = SystemClock.uptimeMillis()
                 val hw = Bitmap.wrapHardwareBuffer(r.hardwareBuffer, r.colorSpace)
                     ?: throw RequestError("action_failed", "the screenshot could not be read")
-                val bmp = hw.copy(Bitmap.Config.ARGB_8888, false)
+                val grid = req.opt("grid")
+                val gridded = when (grid) {
+                    null -> false
+                    is Boolean -> grid
+                    is Number -> grid.toInt() > 0
+                    else -> false
+                }
+                val bmp = hw.copy(Bitmap.Config.ARGB_8888, gridded)
                 hw.recycle()
                 r.hardwareBuffer.close()
+                var step = 0
+                if (gridded) {
+                    step = when (grid) {
+                        is Number -> grid.toInt()
+                        else -> GridLines.stepFor(maxOf(bmp.width, bmp.height))
+                    }.coerceIn(MIN_GRID_STEP, MAX_GRID_STEP)
+                    drawGrid(bmp, step)
+                }
                 val out = ByteArrayOutputStream(512 shl 10)
                 bmp.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, quality, out)
                 val w = bmp.width
@@ -421,6 +444,10 @@ class Actions(private val service: PinkyAccessibilityService) {
                 j.field("capture_ms", captured - t0)
                 j.field("encode_ms", encoded - captured)
                 j.field("bytes", out.size())
+                if (gridded) {
+                    j.field("grid_step", step)
+                    j.name("grid").beginArray().value(step).value(step).endArray()
+                }
                 j.field("data", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP))
                 j.endObject()
                 return j.toString()
@@ -432,6 +459,36 @@ class Actions(private val service: PinkyAccessibilityService) {
             }
         }
         throw RequestError("busy", "Android kept refusing screenshots as too frequent")
+    }
+
+    /** Draws the coordinate grid of GridLines onto bmp, in place. */
+    private fun drawGrid(bmp: Bitmap, step: Int) {
+        val canvas = Canvas(bmp)
+        val scale = (bmp.width / 700f).coerceAtLeast(1f)
+        val line = Paint().apply {
+            color = GRID_COLOR
+            strokeWidth = scale
+        }
+        val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = -1 // white
+            textSize = 11f * scale
+        }
+        val backing = Paint().apply { color = GRID_BACKING }
+        fun tag(text: String, x: Float, y: Float) {
+            val w = label.measureText(text)
+            canvas.drawRect(x - scale, y - label.textSize, x + w + scale, y + 3f * scale, backing)
+            canvas.drawText(text, x, y, label)
+        }
+        for (x in GridLines.marks(bmp.width, step)) {
+            val px = x.toFloat()
+            canvas.drawLine(px, 0f, px, bmp.height.toFloat(), line)
+            tag(x.toString(), px + 2f * scale, label.textSize + 2f * scale)
+        }
+        for (y in GridLines.marks(bmp.height, step)) {
+            val py = y.toFloat()
+            canvas.drawLine(0f, py, bmp.width.toFloat(), py, line)
+            tag(y.toString(), 2f * scale, py - 2f * scale)
+        }
     }
 
     /** launch: opens an app by package name, as its launcher icon does. */
@@ -495,6 +552,10 @@ class Actions(private val service: PinkyAccessibilityService) {
         private const val HOLD_MAX_MS = 30_000L
         private const val SHOT_TIMEOUT_MS = 5_000L
         private const val SHOT_INTERVAL_MS = 340L
+        private const val MIN_GRID_STEP = 10
+        private const val MAX_GRID_STEP = 2000
+        private const val GRID_COLOR = 0x66FF2D55.toInt()
+        private const val GRID_BACKING = 0xCCC2185B.toInt()
 
         // AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW, Android 14.
         private const val ERROR_SECURE_WINDOW = 5

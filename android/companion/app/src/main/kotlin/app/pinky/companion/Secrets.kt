@@ -1,90 +1,43 @@
 package app.pinky.companion
 
-import android.content.Context
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import android.util.Base64
-import java.security.KeyStore
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
-
 /**
- * The person's model keys, one per service under its key name
- * (TaskSettings.keyName: the service's ID, or the API's for the custom
- * entries and for keys saved before there were services), kept encrypted with an AES key
- * that lives in the Android Keystore and never leaves it. Only the
- * ciphertext is in this app's files, and neither backups nor transfers to
- * a new phone take it (allowBackup="false", data_extraction_rules.xml):
- * nowhere else could it be read. Nothing here logs a key or says how long
- * it is.
+ * One-time codes and other secrets in the text of a message or a
+ * notification: [maskCodes] hides them on the phone, before the text is
+ * given to a client, so an agent reading a verification SMS for its sender
+ * and wording never gets the code itself. The decision is the message's
+ * ([context] may be its title with its text), and a text that is not a
+ * verification text comes back unchanged.
  */
-class Secrets(context: Context) {
+object Secrets {
+    // The words that make a text a verification text: Korean, English and
+    // the Chinese and Japanese forms Android's own apps use.
+    private val CODE_CONTEXT = Regex(
+        "인증\\s*번호|인증\\s*코드|확인\\s*번호|본인\\s*확인|보안\\s*코드|일회용\\s*번호|" +
+            "OTP|one[ -]?time|verification|passcode|security code|" +
+            "验证码|驗證碼|認証コード|確認コード",
+        RegexOption.IGNORE_CASE,
+    )
 
-    private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    // A run of 4 to 8 digits that is not part of a longer number, a thousand
+    // separator, a decimal, a range or an amount: 12,345원, 2026-12-10,
+    // 1588-9999 and 12.5 stay as they are, while a code at the end of a
+    // sentence ("9281.") is still a code.
+    private val CODE = Regex("""(?<![\d,.\-])\d{4,8}(?![\d,\-원]|\.\d)""")
 
-    /** Whether a key is saved for this key name. */
-    fun has(keyName: String): Boolean = prefs.contains(name(keyName))
+    /** True for a one-time code text (인증번호, OTP, verification code...). */
+    fun isVerification(text: String): Boolean = CODE_CONTEXT.containsMatchIn(text)
 
     /**
-     * The saved key for this key name, or null when there is none or it can
-     * no longer be read (the Keystore key was lost, for example after the
-     * phone's screen lock was removed on some phones): the person types it
-     * again.
+     * Every one-time code in [text] becomes as many "●" as it had digits,
+     * when [context] (by default [text]) reads as a verification text; other
+     * texts come back unchanged.
      */
-    fun load(keyName: String): String? {
-        val stored = prefs.getString(name(keyName), null) ?: return null
-        return try {
-            val raw = Base64.decode(stored, Base64.NO_WRAP)
-            if (raw.size <= IV_BYTES) return null
-            val c = Cipher.getInstance(TRANSFORMATION)
-            c.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(TAG_BITS, raw, 0, IV_BYTES))
-            String(c.doFinal(raw, IV_BYTES, raw.size - IV_BYTES), Charsets.UTF_8)
-        } catch (_: Exception) {
-            null
-        }
+    fun maskCodes(text: String, context: String = text): String {
+        if (!isVerification(context)) return text
+        return CODE.replace(text) { m -> "●".repeat(m.value.length) }
     }
 
-    /** Saves the key for this key name, replacing any saved before. */
-    fun save(keyName: String, key: String) {
-        val c = Cipher.getInstance(TRANSFORMATION)
-        c.init(Cipher.ENCRYPT_MODE, secretKey())
-        val iv = c.iv
-        val sealed = c.doFinal(key.toByteArray(Charsets.UTF_8))
-        val out = ByteArray(iv.size + sealed.size)
-        System.arraycopy(iv, 0, out, 0, iv.size)
-        System.arraycopy(sealed, 0, out, iv.size, sealed.size)
-        prefs.edit().putString(name(keyName), Base64.encodeToString(out, Base64.NO_WRAP)).apply()
-    }
-
-    /** Forgets the key for this key name. */
-    fun forget(keyName: String) {
-        prefs.edit().remove(name(keyName)).apply()
-    }
-
-    private fun name(keyName: String) = "key_$keyName"
-
-    private fun secretKey(): SecretKey {
-        val ks = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-        (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
-        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
-        gen.init(
-            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .build(),
-        )
-        return gen.generateKey()
-    }
-
-    companion object {
-        private const val PREFS = "secrets"
-        private const val KEYSTORE = "AndroidKeyStore"
-        private const val ALIAS = "pinky_model_keys"
-        private const val TRANSFORMATION = "AES/GCM/NoPadding"
-        private const val IV_BYTES = 12
-        private const val TAG_BITS = 128
-    }
+    /** Whether [text] held a code that [maskCodes] hid, for the reply's otp_masked. */
+    fun hasCodes(text: String, context: String = text): Boolean =
+        isVerification(context) && CODE.containsMatchIn(text)
 }

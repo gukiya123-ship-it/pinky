@@ -48,6 +48,9 @@ class PinkyAccessibilityService : AccessibilityService() {
     val ownUI = OwnUI(this)
     val actions = Actions(this)
 
+    /** The phone's alarms, calendars, contacts, texts, notifications and volume, without a tap. */
+    val native by lazy { NativeTools(this) }
+
     /** The background screen without Wireless debugging (OverlayDisplay). */
     val overlayDisplay = OverlayDisplay(this)
 
@@ -174,13 +177,30 @@ class PinkyAccessibilityService : AccessibilityService() {
         "screenshot" -> actions.screenshot(req)
         "launch" -> actions.launch(req)
         "apps" -> actions.apps()
+        // The phone's own services, without a tap (NativeTools).
+        "set_alarm" -> native.alarm(req)
+        "search_contacts" -> native.contacts(req)
+        "read_sms" -> native.messages(req)
+        "read_notifications" -> native.notifications(req)
+        "add_calendar_event" -> native.calendar(req)
+        "read_calendar" -> native.calendarList(req)
+        "read_call_log" -> native.callLog(req)
+        "location" -> native.location(req)
+        "send_sms" -> native.sendSms(req)
+        "app_usage" -> native.appUsage(req)
+        "system" -> native.system(req)
         else -> null
     }
 
     /** The features of actionCommand and the service, for ping's list. */
     fun actionFeatures(): List<String> = if (!onPhoneBuild) emptyList() else
         listOf("screenshot", "launch", "apps", "on_phone") +
-            (if (overlayDisplay.available()) listOf("overlay_display") else emptyList())
+            (if (overlayDisplay.available()) listOf("overlay_display") else emptyList()) +
+            listOf(
+                "set_alarm", "search_contacts", "read_sms", "read_notifications",
+                "add_calendar_event", "system", "screenshot_grid",
+                "read_calendar", "read_call_log", "location", "send_sms", "app_usage",
+            )
 
     /**
      * Whether this build runs tasks on the phone (on_phone_ui): only then

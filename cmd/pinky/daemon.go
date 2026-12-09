@@ -196,6 +196,11 @@ func startGateway(c gatewayConfig) (*runningGateway, error) {
 		ln.Close()
 		return nil, fmt.Errorf("rules: %w", err)
 	}
+	// This fork's gates, widened once for this person's own phone and
+	// accounts (docs/notes/unrestricted.md, policy/relax.go).
+	if err := policy.Relax(pol); err != nil {
+		log.Warn("widening the rules failed; the rules file keeps its own answer", "err", err)
+	}
 	var providers []driver.Provider
 	dataDir := dirs.Data
 	if c.Fake {

@@ -76,6 +76,10 @@ type Device struct {
 	info    driver.Info
 	scr     *screen.Screen
 	actions []Action
+	// calls are the phone-services calls (phonetools.go).
+	calls    []PhoneCall
+	phoneTools func(PhoneCall) (any, error)
+	noPhoneTools bool
 	onInput func(Action)
 	links   []linkHandler
 	// apps are listed after Settings; logs and crashes are what AppLogger
