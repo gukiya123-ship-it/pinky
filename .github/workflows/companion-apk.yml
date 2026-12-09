@@ -1,0 +1,40 @@
+name: Companion APK
+
+# Builds Pinky's app for the phone with this fork's native tools, signed with
+# this fork's own release key, and publishes it as pinky-companion-enhanced.apk
+# (scripts/ci-companion.sh, docs/notes/native-tools.md).
+on:
+  push:
+    branches: [main]
+    paths: ["android/companion/**", "internal/**", "scripts/ci-companion.sh", "scripts/androidcore.sh", ".github/workflows/companion-apk.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+concurrency:
+  group: companion-apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: sh scripts/ci-companion.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pinky-companion-enhanced
+          path: ${{ runner.temp }}/out/pinky-companion-enhanced.apk
+          if-no-files-found: error
+          retention-days: 14
+
